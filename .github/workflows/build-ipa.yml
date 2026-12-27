@@ -1,0 +1,62 @@
+name: build-trollstore-ipa
+
+# 在 GitHub 云端（macOS runner）出巨魔 IPA，不需要本地 Mac、不需要 Apple 账号/证书。
+#
+# 触发方式：
+#   1) push 到 main：自动出主包
+#   2) Actions → build-trollstore-ipa → Run workflow：可填 slot（02/03…）出可共存的第 N 份
+#   3) push tag `ipa-*`（如 ipa-v0.1.0）：出主包并自动建 Release 挂上 IPA（方便拿直链）
+on:
+  push:
+    branches: [main]
+    tags: ["ipa-*"]
+  workflow_dispatch:
+    inputs:
+      slot:
+        description: "共存份号（01~10），留空 = 主包"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-ipa:
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          sw_vers
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Build unsigned IPA (TrollStore)
+        working-directory: iOS
+        env:
+          SLOT: ${{ github.event.inputs.slot }}
+        run: |
+          chmod +x pack-trollstore.sh
+          ./pack-trollstore.sh
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: jianghuxing-trollstore-ipa
+          path: iOS/build/*.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach IPA to GitHub Release (tag push only)
+        if: startsWith(github.ref, 'refs/tags/ipa-')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" iOS/build/*.ipa \
+            --title "江湖行巨魔 IPA ${GITHUB_REF_NAME}" \
+            --notes "巨魔安装：把 IPA 传到手机「文件」App → 点开 → 分享给 TrollStore；或把本 Release 里的 IPA 直链填进 Safari：apple-magnifier://install?url=<IPA直链>。仅支持 iOS 14.0 beta2–16.6.1 / 16.7 RC / 17.0。"
