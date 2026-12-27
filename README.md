@@ -160,6 +160,7 @@ TEAM_ID=你的10位团队ID ./pack-ipa.sh   # 出签名 IPA（免费号 7 天）
 | Swift 工程编译 / 真机运行 | **NOT RUN** — 本机无 Xcode/macOS，需要到 Mac 上跑 `build-sim.sh` 或 `pack-trollstore.sh` 把编译错误贴回来 |
 | `pack-trollstore.sh` 出 IPA / 巨魔安装 | **NOT RUN** — 同上；另需确认设备 iOS 版本在 TrollStore 支持范围 |
 | 原生静音音频后台保活（锁屏/切后台） | 已实现：`KeepAliveAudio.swift`（播放器 + 打断恢复 + 路由变化 + 5 秒看门狗）+ `UIBackgroundModes=audio`；**真机实测 NOT RUN**（本机无 Xcode/iPhone） |
+| GitHub 仓库 / workflow | 本地 `git init` + 2 个提交（仓库根 = `江湖行_苹果版方案/`，4 个 .sh 记 100755，LF）；`build-ipa.yml` / `project.yml` 通过 YAML 解析；**Actions 实际运行 NOT RUN**（未推送） |
 | `build-mac.sh` 出 dmg | **NOT RUN** — 同上，需在 Mac 上执行 |
 | 激活码新机器码出码 | 未做 — 需在 iPhone 上首次打开后从设置页抄机器码 |
 | 安卓原生辅助功能（Cookie 重置、诊断导出、Watchdog 状态机、断线重连探针、SessionGuard） | 未移植（iOS 版只做了加载失败 6 秒×5 次自动重试；这些可在验证通过后按需补） |
