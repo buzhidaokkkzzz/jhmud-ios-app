@@ -19,6 +19,7 @@ on:
 
 permissions:
   contents: write
+  issues: write
 
 jobs:
   build-ipa:
@@ -41,8 +42,9 @@ jobs:
         env:
           SLOT: ${{ github.event.inputs.slot }}
         run: |
+          set -o pipefail
           chmod +x pack-trollstore.sh
-          ./pack-trollstore.sh
+          ./pack-trollstore.sh 2>&1 | tee /tmp/build.log
 
       - name: Upload IPA artifact
         uses: actions/upload-artifact@v4
@@ -51,6 +53,22 @@ jobs:
           path: iOS/build/*.ipa
           if-no-files-found: error
           retention-days: 30
+
+      - name: Report build failure log as Issue
+        if: failure()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ github.event.inputs.slot }}
+        run: |
+          if [ -n "$SLOT" ]; then exit 0; fi
+          {
+            echo "run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo ""
+            echo '```'
+            tail -c 12000 /tmp/build.log 2>/dev/null || echo "(no build.log)"
+            echo '```'
+          } > /tmp/issue.md
+          gh issue create --title "CI failure ${GITHUB_RUN_ID}" --body-file /tmp/issue.md || true
 
       - name: Attach IPA to GitHub Release (tag push only)
         if: startsWith(github.ref, 'refs/tags/ipa-')
