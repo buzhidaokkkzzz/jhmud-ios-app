@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// 主界面：墨金头部（品牌 + 状态 + 号位药丸）+ 圆角游戏卡片。
+/// 主界面：夜航青蓝风格 —— 顶部品牌栏 + 号位胶囊坞 + 游戏卡片。
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -12,11 +12,11 @@ struct RootView: View {
     var body: some View {
         ZStack {
             JHTheme.background.ignoresSafeArea()
-            RadialGradient(colors: [JHTheme.gold.opacity(0.14), .clear], center: .top,
-                           startRadius: 0, endRadius: 330)
-                .ignoresSafeArea()
+            ambientGlow
             VStack(spacing: 0) {
                 header
+                slotDock
+                    .padding(.top, 10)
                 webCard
             }
         }
@@ -39,114 +39,141 @@ struct RootView: View {
         }
     }
 
-    // MARK: - 头部
+    // MARK: - 背景光晕
 
-    private var header: some View {
-        VStack(spacing: 12) {
-            HStack(spacing: 10) {
-                Image("BrandLogo")
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFill()
-                    .frame(width: 40, height: 40)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .overlay(
-                        RoundedRectangle(cornerRadius: 11, style: .continuous)
-                            .strokeBorder(JHTheme.gold.opacity(0.55), lineWidth: 1)
-                    )
-                    .shadow(color: Color.black.opacity(0.55), radius: 6, y: 3)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("江湖行")
-                        .font(.system(size: 20, weight: .heavy, design: .serif))
-                        .kerning(3)
-                        .foregroundColor(JHTheme.goldLight)
-                    HStack(spacing: 5) {
-                        Circle()
-                            .fill(JHTheme.green)
-                            .frame(width: 6, height: 6)
-                            .shadow(color: JHTheme.green.opacity(0.9), radius: 3)
-                        Text(subtitle)
-                            .font(.system(size: 10.5))
-                            .foregroundColor(JHTheme.textDim)
-                            .lineLimit(1)
-                    }
-                }
-
-                Spacer(minLength: 4)
-
-                circleButton("arrow.clockwise") { model.reloadActive() }
-                circleButton("gearshape.fill") { showSettings = true }
+    private var ambientGlow: some View {
+        GeometryReader { geo in
+            ZStack {
+                Circle()
+                    .fill(JHTheme.accent.opacity(0.22))
+                    .frame(width: 260, height: 260)
+                    .blur(radius: 90)
+                    .offset(x: -geo.size.width * 0.28, y: -geo.size.height * 0.30)
+                Circle()
+                    .fill(JHTheme.cyan.opacity(0.16))
+                    .frame(width: 300, height: 300)
+                    .blur(radius: 110)
+                    .offset(x: geo.size.width * 0.38, y: -geo.size.height * 0.22)
             }
-            .padding(.horizontal, 14)
-
-            slotBar
         }
-        .padding(.top, 4)
+        .ignoresSafeArea()
+        .allowsHitTesting(false)
     }
 
-    private var subtitle: String {
-        "\(model.activeSlot) 号位 · \(keepAliveText) · 多开挂机"
+    // MARK: - 顶部品牌栏
+
+    private var header: some View {
+        HStack(spacing: 11) {
+            Image("BrandLogo")
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: 42, height: 42)
+                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 12, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
+                )
+                .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)
+
+            VStack(alignment: .leading, spacing: 5) {
+                Text("江湖行")
+                    .font(.system(size: 21, weight: .heavy, design: .rounded))
+                    .kerning(2.5)
+                    .foregroundColor(JHTheme.ink)
+                statusChip
+            }
+
+            Spacer(minLength: 4)
+
+            glassCircle("arrow.clockwise", action: { model.reloadActive() })
+            glassCircle("slider.horizontal.3", action: { showSettings = true })
+        }
+        .padding(.horizontal, 16)
+        .padding(.top, 6)
+    }
+
+    private var statusChip: some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(statusColor)
+                .frame(width: 6, height: 6)
+                .shadow(color: statusColor.opacity(0.9), radius: 3)
+            Text("\(model.activeSlot) 号位 · \(keepAliveText)")
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundColor(JHTheme.dim)
+                .lineLimit(1)
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 3)
+        .background(Capsule().fill(Color.white.opacity(0.06)))
+        .overlay(Capsule().strokeBorder(JHTheme.accent.opacity(0.22), lineWidth: 0.8))
+    }
+
+    private var statusColor: Color {
+        guard model.backgroundKeepAlive else { return JHTheme.dim }
+        return KeepAliveLocation.shared.isRunning ? JHTheme.ok : JHTheme.accent
     }
 
     private var keepAliveText: String {
-        guard model.backgroundKeepAlive else { return "保活关闭" }
+        guard model.backgroundKeepAlive else { return "保活已关" }
         return KeepAliveLocation.shared.isRunning ? "定位常驻" : "音频保活"
     }
 
-    private func circleButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+    private func glassCircle(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(JHTheme.gold)
-                .frame(width: 34, height: 34)
-                .background(Circle().fill(Color.white.opacity(0.05)))
-                .overlay(Circle().strokeBorder(JHTheme.gold.opacity(0.3), lineWidth: 1))
+                .foregroundColor(JHTheme.ink.opacity(0.92))
+                .frame(width: 36, height: 36)
+                .background(Circle().fill(Color.white.opacity(0.07)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
         }
         .buttonStyle(.plain)
     }
 
-    private var slotBar: some View {
+    // MARK: - 号位坞
+
+    private var slotDock: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 ForEach(1...max(1, model.slotCount), id: \.self) { slot in
                     slotChip(slot)
                 }
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 2)
+            .padding(4)
         }
+        .background(
+            Capsule()
+                .fill(Color.white.opacity(0.045))
+        )
+        .overlay(
+            Capsule()
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+        )
+        .padding(.horizontal, 16)
+        .frame(maxWidth: 430)
     }
 
     private func slotChip(_ slot: Int) -> some View {
         let active = model.activeSlot == slot
         return Button {
-            model.activeSlot = slot
+            withAnimation(.easeOut(duration: 0.16)) { model.activeSlot = slot }
         } label: {
             Text(Self.slotChars[(slot - 1) % Self.slotChars.count])
-                .font(.system(size: 14, weight: .heavy, design: .serif))
-                .foregroundColor(active ? Color(red: 0.14, green: 0.10, blue: 0.05)
-                                        : Color(red: 0.73, green: 0.68, blue: 0.55))
-                .frame(minWidth: 38)
-                .frame(height: 30)
-                .padding(.horizontal, 4)
+                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .foregroundColor(active ? JHTheme.night : JHTheme.dim)
+                .frame(width: 40, height: 32)
                 .background(
                     Group {
                         if active {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(JHTheme.goldGradient)
+                            Capsule().fill(JHTheme.accentGradient)
                         } else {
-                            RoundedRectangle(cornerRadius: 9, style: .continuous)
-                                .fill(Color.white.opacity(0.04))
+                            Capsule().fill(Color.clear)
                         }
                     }
                 )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(active ? JHTheme.goldLight.opacity(0.9) : JHTheme.gold.opacity(0.18),
-                                      lineWidth: 1)
-                )
-                .shadow(color: active ? JHTheme.gold.opacity(0.35) : .clear, radius: 6, y: 2)
+                .shadow(color: active ? JHTheme.accent.opacity(0.35) : .clear, radius: 7, y: 2)
         }
         .buttonStyle(.plain)
     }
@@ -163,12 +190,12 @@ struct RootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 18, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 18, style: .continuous)
-                .strokeBorder(JHTheme.gold.opacity(0.32), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.55), radius: 18, y: 8)
+        .shadow(color: Color.black.opacity(0.55), radius: 20, y: 10)
         .padding(.horizontal, 12)
         .padding(.top, 12)
         .padding(.bottom, 10)
