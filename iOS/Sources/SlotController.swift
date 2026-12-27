@@ -64,7 +64,7 @@ final class SlotController: NSObject, WKNavigationDelegate, WKUIDelegate {
 
     // MARK: - 数据仓恢复 / 快照
 
-    /// 二号位起：在页面脚本执行前把上次的 localStorage 写回去（含 zs.license.v1 激活记录）
+    /// 二号位起：在页面脚本执行前把上次的 localStorage 写回去（字号、定时等页面偏好）
     private static func installLocalStorageRestore(_ values: [String: String], into controller: WKUserContentController) {
         guard let data = try? JSONSerialization.data(withJSONObject: values),
               let json = String(data: data, encoding: .utf8) else { return }

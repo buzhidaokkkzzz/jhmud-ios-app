@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// 全局状态：号位数量 / 当前号位 / 亮屏 / 各号位机器码 / WKWebView 控制器表。
+/// 全局状态：号位数量 / 当前号位 / 亮屏 / 保活 / WKWebView 控制器表。
 @MainActor
 final class AppModel: ObservableObject {
     // 与安卓版 LOCKED_URL 保持一致（BaseSlotActivity.java:55）

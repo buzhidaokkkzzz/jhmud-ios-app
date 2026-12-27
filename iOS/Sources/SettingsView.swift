@@ -43,6 +43,11 @@ struct SettingsView: View {
         }
     }
 
+    private var headerSubtitle: String {
+        let v = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? ""
+        return v.isEmpty ? "江湖行 · 多开控制台" : "江湖行 v\(v) · 多开控制台"
+    }
+
     // MARK: - 栏头
 
     private var sheetHeader: some View {
@@ -52,7 +57,7 @@ struct SettingsView: View {
                     .font(.system(size: 24, weight: .heavy, design: .rounded))
                     .kerning(3)
                     .foregroundColor(JHTheme.ink)
-                Text("江湖行 · 多开控制台")
+                Text(headerSubtitle)
                     .font(.system(size: 11))
                     .foregroundColor(JHTheme.dim)
             }
