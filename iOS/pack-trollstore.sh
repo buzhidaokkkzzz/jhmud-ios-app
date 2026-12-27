@@ -45,4 +45,4 @@ IPA="build/JiangHuXing-v0.1.0-trollstore${TAG}.ipa"
 rm -f "$IPA"
 (cd build/ipa && zip -qry "../$(basename "$IPA")" Payload)
 
-echo "已生成：$IPA（$(du -h "$IPA" | cut -f1)）"
+echo "已生成：${IPA} ($(du -h "${IPA}" | cut -f1))"
