@@ -57,9 +57,6 @@ final class AppModel: ObservableObject {
     @Published var keepAliveStatus: String = "未开启"
     @Published var keepAliveNeedsLocationPermission: Bool = false
 
-    /// 各号位当前机器码（从页面脚本 MUD.zongshi.machineCode() 读出）
-    @Published var machineCodes: [Int: String] = [:]
-
     init() {
         let store = UserDefaults.standard
         let savedCount = store.integer(forKey: Keys.slotCount)
@@ -74,10 +71,6 @@ final class AppModel: ObservableObject {
         } else {
             backgroundKeepAlive = store.bool(forKey: Keys.keepAlive)
         }
-    }
-
-    var activeMachineCode: String {
-        machineCodes[activeSlot] ?? "等待页面加载…"
     }
 
     func controller(for slot: Int) -> SlotController {
@@ -118,10 +111,6 @@ final class AppModel: ObservableObject {
         controllers[activeSlot]?.reload()
     }
 
-    func updateMachineCode(_ code: String, slot: Int) {
-        if machineCodes[slot] != code { machineCodes[slot] = code }
-    }
-
     func onScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .active:
@@ -143,7 +132,6 @@ final class AppModel: ObservableObject {
         let removed = controllers.filter { $0.key > keep }
         for (slot, controller) in removed {
             controllers[slot] = nil
-            machineCodes[slot] = nil
             controller.saveSnapshot { controller.destroy() }
         }
     }

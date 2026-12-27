@@ -199,19 +199,6 @@ final class SlotController: NSObject, WKNavigationDelegate, WKUIDelegate {
             guard let self, self.webView === webView else { return }
             webView.evaluateJavaScript("window.JH_FONT_SET&&window.JH_FONT_SET(1)", completionHandler: nil)
         }
-
-        // 4) 3 秒后读机器码，供设置页显示 / 重新出激活码
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard let self, self.webView === webView else { return }
-            webView.evaluateJavaScript("(window.MUD&&MUD.zongshi&&MUD.zongshi.machineCode)?MUD.zongshi.machineCode():''") { [weak self] result, _ in
-                guard let code = result as? String, !code.isEmpty else { return }
-                Task { @MainActor in
-                    guard let self else { return }
-                    self.model?.updateMachineCode(code, slot: self.slot)
-                }
-            }
-        }
     }
 
     func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) {

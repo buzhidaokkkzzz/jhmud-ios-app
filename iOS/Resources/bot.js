@@ -7004,11 +7004,6 @@ function pick(question, options) {
   async function runZongshi(clientArg, opts = {}) {
     const client = clientArg;
     _logSink = s => client.log(s);
-    // v0.1.3：激活码门禁（未激活不跑）
-    if (!licActive()) {
-      client.log('✗ 脚本未激活：请在面板输入激活码（本机机器码：' + machineCode() + '）');
-      return { done: 0, total: 0, skipped: 0, daily: getDaily().count, inactive: true };
-    }
     rollDay();
     expireRumor();
     if (!rumor.places.length) readNow();
@@ -7109,90 +7104,9 @@ function pick(question, options) {
              stopped: allDone, cleared: allDone || cleanWave };
   }
 
-  // ---------------- v0.1.3：激活码（机器码绑定 · 离线校验） ----------------
-  const LIC_STORE = 'zs.license.v1';
-  const LIC_SECRET = 'jhx-zs-2026-act-v1';
-  /** 同步 SHA-256（纯 JS，小写 hex；不依赖 crypto.subtle，http 页面也能跑） */
-  function sha256hex(ascii) {
-    function rotr(x, n) { return (x >>> n) | (x << (32 - n)); }
-    var K = [0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-      0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-      0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-      0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-      0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-      0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-      0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-      0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
-    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
-    var bytes = [];
-    for (var i = 0; i < ascii.length; i++) {
-      var c = ascii.charCodeAt(i);
-      if (c < 128) bytes.push(c);
-      else if (c < 2048) { bytes.push(192 | (c >> 6), 128 | (c & 63)); }
-      else { bytes.push(224 | (c >> 12), 128 | ((c >> 6) & 63), 128 | (c & 63)); }
-    }
-    var bitLen = bytes.length * 8;
-    bytes.push(0x80);
-    while (bytes.length % 64 != 56) bytes.push(0);
-    bytes.push(0, 0, 0, 0);
-    bytes.push((bitLen >>> 24) & 255, (bitLen >>> 16) & 255, (bitLen >>> 8) & 255, bitLen & 255);
-    var H0 = H.slice();
-    for (var off = 0; off < bytes.length; off += 64) {
-      var w = new Array(64);
-      for (var i2 = 0; i2 < 16; i2++) w[i2] = (bytes[off + i2 * 4] << 24) | (bytes[off + i2 * 4 + 1] << 16) | (bytes[off + i2 * 4 + 2] << 8) | bytes[off + i2 * 4 + 3];
-      for (var i3 = 16; i3 < 64; i3++) {
-        var s0 = rotr(w[i3 - 15], 7) ^ rotr(w[i3 - 15], 18) ^ (w[i3 - 15] >>> 3);
-        var s1 = rotr(w[i3 - 2], 17) ^ rotr(w[i3 - 2], 19) ^ (w[i3 - 2] >>> 10);
-        w[i3] = (w[i3 - 16] + s0 + w[i3 - 7] + s1) | 0;
-      }
-      var a = H0[0], b = H0[1], c = H0[2], d = H0[3], e = H0[4], f = H0[5], g = H0[6], h = H0[7];
-      for (var i4 = 0; i4 < 64; i4++) {
-        var S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
-        var ch = (e & f) ^ (~e & g);
-        var t1 = (h + S1 + ch + K[i4] + w[i4]) | 0;
-        var S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
-        var maj = (a & b) ^ (a & c) ^ (b & c);
-        var t2 = (S0 + maj) | 0;
-        h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
-      }
-      H0[0] = (H0[0] + a) | 0; H0[1] = (H0[1] + b) | 0; H0[2] = (H0[2] + c) | 0; H0[3] = (H0[3] + d) | 0;
-      H0[4] = (H0[4] + e) | 0; H0[5] = (H0[5] + f) | 0; H0[6] = (H0[6] + g) | 0; H0[7] = (H0[7] + h) | 0;
-    }
-    var out = '';
-    for (var i5 = 0; i5 < 8; i5++) out += ('00000000' + (H0[i5] >>> 0).toString(16)).slice(-8);
-    return out;
-  }
-  /** 本机机器码：设备稳定指纹（UA + 屏幕 + 语言）→ 12 位码 XXXX-XXXX-XXXX */
-  function machineCode() {
-    var ua = (typeof navigator !== 'undefined' && navigator.userAgent) || '';
-    var dim = (typeof screen !== 'undefined' ? (screen.width || 0) + 'x' + (screen.height || 0) : '');
-    var lang = (typeof navigator !== 'undefined' && navigator.language) || '';
-    var h = sha256hex('jhx-mc-v1|' + ua + '|' + dim + '|' + lang).toUpperCase();
-    return h.slice(0, 4) + '-' + h.slice(4, 8) + '-' + h.slice(8, 12);
-  }
-  /** 机器码 → 激活码（作者侧 keygen 同算法：sha256('jhx-key-v1|机器码|SECRET') 前 12 位） */
-  function activationForKey(mc) {
-    var h = sha256hex('jhx-key-v1|' + String(mc || '').toUpperCase() + '|' + LIC_SECRET).toUpperCase();
-    return h.slice(0, 4) + '-' + h.slice(4, 8) + '-' + h.slice(8, 12);
-  }
-  function normLic(v) { return String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, ''); }
-  function checkKey(code) {
-    var n = normLic(code);
-    if (n.length !== 12) return false;
-    return n === normLic(activationForKey(machineCode()));
-  }
-  function licActive() {
-    try {
-      var o = JSON.parse(localStorage.getItem(LIC_STORE) || '{}') || {};
-      if (!o.code || o.mc !== machineCode()) return false;
-      return normLic(o.code) === normLic(activationForKey(o.mc));
-    } catch (e) { return false; }
-  }
-
   window.MUD.zongshi = {
     runZongshi, challengePlace, parseRumor, placeCandidates, readNow, feed, flat, collect,
     tryFlyTo, pickFly, extractFly, flyChallengeAll,
-    machineCode, activationForKey, checkKey, licActive, sha256hex,
     getDaily, clearDaily, isDoneToday, masterKey, masterLabel,
     // v6 诊断 / 测试接口
     pushScoreEvent, resetScoreWatch, findScoreGain, scoreGainFrom, scoreNumber, hasScoreToken,
@@ -7325,17 +7239,6 @@ function pick(question, options) {
     + '    <span class="zs2-unit">至</span>'
     + '    <input class="zs2-input" id="zs2-e5" value="22:40" inputmode="numeric" maxlength="5" style="width:62px"></div>'
     + '  <div class="zs2-row">'
-    + '    <span class="zs2-label">激活</span>'
-    + '    <span class="zs2-unit" id="zs2-licst">…</span>'
-    + '    <span class="zs2-unit">机器码</span>'
-    + '    <span class="zs2-unit" id="zs2-licmc">?</span>'
-    + '  </div>'
-    + '  <div class="zs2-row">'
-    + '    <span class="zs2-label">激活码</span>'
-    + '    <input class="zs2-input" id="zs2-licin" placeholder="XXXX-XXXX-XXXX" style="width:170px;text-align:left">'
-    + '    <button class="zs2-btn" id="zs2-licgo">激活</button>'
-    + '  </div>'
-    + '  <div class="zs2-row">'
     + '    <span class="zs2-label">复活指令</span>'
     + '    <input class="zs2-input" id="zs2-revive" placeholder="可留空" style="width:150px;text-align:left">'
     + '    <span class="zs2-unit">可选；留空则只等待自动 / 手动复活</span>'
@@ -7412,7 +7315,7 @@ function pick(question, options) {
 
   function openPanel() {
     mask.style.display = 'block'; panel.classList.add('open');
-    renderPlaces(); renderDaily(); renderTimer(); renderLic();
+    
     if (window.__JH_ZS_V6_RESET__) {
       window.__JH_ZS_V6_RESET__ = false;
       addLog('[v6] 已升级为「按本人宗师积分确认成功」；为避免旧版把抢刀误记成成功，今日记录已自动清空，可重新挑战');
@@ -7444,36 +7347,6 @@ function pick(question, options) {
     try { localStorage.setItem(RKEY, v); } catch (e) { }
     addLog('[复活] ' + (v ? '死亡后将自动发送：' + v : '已清空复活指令（只等待游戏自动 / 手动复活）'));
   };
-  // v0.1.3：激活码 UI
-  function renderLic() {
-    const st = $('zs2-licst'), mc = $('zs2-licmc'), inp = $('zs2-licin'), btn = $('zs2-licgo');
-    if (!st) return;
-    let a = false;
-    try { a = !!(zs.licActive && zs.licActive()); } catch (e) { }
-    st.textContent = a ? '✓ 已激活' : '✗ 未激活';
-    st.style.color = a ? '#7fd6a0' : '#e8896f';
-    if (mc) mc.textContent = (zs.machineCode && zs.machineCode()) || '?';
-    if (inp) inp.style.display = a ? 'none' : '';
-    if (btn) btn.style.display = a ? 'none' : '';
-    if (a && inp) inp.value = '';
-  }
-  (function () {
-    const btn = $('zs2-licgo'), inp = $('zs2-licin');
-    if (!btn || !inp) return;
-    btn.onclick = () => {
-      const v = (inp.value || '').trim();
-      let ok = false;
-      try { ok = !!(zs.checkKey && zs.checkKey(v)); } catch (e) { }
-      if (!ok) {
-        addLog('[激活] ✗ 激活码不正确（机器码 ' + ((zs.machineCode && zs.machineCode()) || '?') + '）');
-        return;
-      }
-      try { localStorage.setItem('zs.license.v1', JSON.stringify({ code: v.toUpperCase(), mc: zs.machineCode(), at: Date.now() })); } catch (e) { }
-      renderLic();
-      addLog('[激活] ✓ 激活成功，已绑定本机机器码 ' + zs.machineCode() + '，自动监控/挑战解锁');
-    };
-  })();
-
   // v8.6i：击杀顺序输入（与核心共用 zs.order.v1）
   (() => {
     const el = $('zs2-order');
@@ -7677,8 +7550,6 @@ function pick(question, options) {
   let lastRumorClearSeq = (zs.getRumorClearSeq ? zs.getRumorClearSeq() : 0);
   function monitorTick() {
     if (running) { setState('挑战中'); renderTimer(); return; }
-    // v0.1.3：未激活不自动读/不自动打
-    try { if (zs.licActive && !zs.licActive()) { setState('未激活 · 等待输入激活码'); renderTimer(); return; } } catch (e) { }
     // 核心清空了位置信息（20 分钟到期 / 挑战完四位）→ 重置自动读取状态
     const seq = zs.getRumorClearSeq ? zs.getRumorClearSeq() : 0;
     if (seq !== lastRumorClearSeq) {
@@ -7710,7 +7581,6 @@ function pick(question, options) {
 
   async function startRun(why) {
     if (running) return;
-    if (!zs.licActive || !zs.licActive()) { addLog('✗ 未激活：请先输入激活码（机器码 ' + ((zs.machineCode && zs.machineCode()) || '?') + '）'); return; }
     if (!connected()) { addLog('未连接游戏，请先登录'); return; }
     if (!zs.rumor || !zs.rumor.places.length) {
       readNow();
@@ -7755,7 +7625,7 @@ function pick(question, options) {
   const extTimer = setInterval(() => { if (addExtItem() || ++extTries > 60) clearInterval(extTimer); }, 500);
   addExtItem();
 
-  loadRevive(); renderLic();
+
   renderLog(); renderPlaces(); renderDaily(); renderTimer(); monitorTick();
   setInterval(monitorTick, 1000);
   setInterval(() => { if (panel.classList.contains('open')) { renderPlaces(); renderDaily(); } }, 3000);

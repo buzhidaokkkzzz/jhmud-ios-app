@@ -1,101 +1,35 @@
 import SwiftUI
 import UIKit
 
+/// 设置页：墨金卡片风格（多开 / 挂机 / 连接）。
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        NavigationView {
-            Form {
-                Section {
-                    Stepper(value: $model.slotCount, in: 1...AppModel.maxSlots) {
-                        Text("号位数量：\(model.slotCount)")
+        ZStack {
+            JHTheme.background.ignoresSafeArea()
+            RadialGradient(colors: [JHTheme.gold.opacity(0.10), .clear], center: .top,
+                           startRadius: 0, endRadius: 300)
+                .ignoresSafeArea()
+            VStack(spacing: 0) {
+                sheetHeader
+                ScrollView(showsIndicators: false) {
+                    VStack(spacing: 14) {
+                        slotCard
+                        keepAliveCard
+                        connectionCard
+                        Text("后台保活 = 常驻定位（主，等同安卓前台服务常驻，状态栏显示定位箭头）+ 静音音频（兜底）。定位仅用于保持后台运行，不读取、不保存、不上传；首次开启请选「始终允许」。App Store 不允许此类用法，仅适合巨魔 / 自签。")
+                            .font(.system(size: 10.5))
+                            .foregroundColor(JHTheme.textDim.opacity(0.9))
+                            .lineSpacing(3)
+                            .padding(.horizontal, 6)
+                            .padding(.top, 2)
+                        doneButton
                     }
-                    Text("iOS 不允许一个 App 多进程。这里一号位用系统持久数据仓，二号位起各用一个独立的不落盘数据仓，由 App 自己把 cookie 和 localStorage 存到沙盒（每 20 秒 / 退后台时）。号位越多内存越高，建议 3~5 个。")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                } header: {
-                    Text("多开")
-                }
-
-                Section {
-                    Toggle("保持亮屏", isOn: $model.keepScreenOn)
-                    Toggle("后台保活（定位常驻 + 音频兜底）", isOn: $model.backgroundKeepAlive)
-                    HStack {
-                        Text("保活状态")
-                        Spacer()
-                        Text(model.keepAliveStatus)
-                            .font(.footnote)
-                            .foregroundColor(.secondary)
-                            .multilineTextAlignment(.trailing)
-                    }
-                    if model.keepAliveNeedsLocationPermission {
-                        Button("打开定位权限设置（选「始终允许」）") {
-                            if let url = URL(string: UIApplication.openSettingsURLString) {
-                                UIApplication.shared.open(url)
-                            }
-                        }
-                    }
-                } header: {
-                    Text("挂机")
-                } footer: {
-                    Text("后台保活对齐安卓版「前台服务常驻」的做法：\n· 主：常驻定位（UIBackgroundModes=location，持续定位 + 状态栏常驻定位箭头，等同安卓常驻通知；关闭自动暂停）。首次开启按提示给定位权限，选「始终允许」。定位只用来让系统保持 App 在后台运行，不读取、不保存、不上传。\n· 兜底：静音音频（UIBackgroundModes=audio，循环 1 秒全 0 WAV，来电/其他音频打断结束后自动接回，5 秒看门狗）。\n定位没授权时音频仍生效。App Store 不允许这种用法，只适合巨魔/自签。")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                }
-
-                Section {
-                    HStack {
-                        Text("当前号位")
-                        Spacer()
-                        Text("第 \(model.activeSlot) 号")
-                            .foregroundColor(.secondary)
-                    }
-                    HStack {
-                        Text("机器码")
-                        Spacer()
-                        Text(model.activeMachineCode)
-                            .font(.system(.body, design: .monospaced))
-                            .textSelection(.enabled)
-                        Button("复制") {
-                            UIPasteboard.general.string = model.activeMachineCode
-                        }
-                        .buttonStyle(.borderless)
-                    }
-                    Text("机器码 = sha256('jhx-mc-v1|UA|屏宽x屏高|语言') 前 12 位（脚本 MUD.zongshi.machineCode）。iOS 的 UA 和屏幕尺寸跟安卓不同，机器码必然变，旧激活码不能直接用；把这里的机器码给作者重新出码即可，脚本不用改。")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                } header: {
-                    Text("激活")
-                }
-
-                Section {
-                    HStack {
-                        Text("游戏地址")
-                        Spacer()
-                        Text(AppModel.gameURLString)
-                            .font(.system(.footnote, design: .monospaced))
-                            .foregroundColor(.secondary)
-                    }
-                    Button("刷新当前号位") { model.reloadActive() }
-                } header: {
-                    Text("连接")
-                }
-
-                Section {
-                    Text("· 三号位起到十号位的数据存在沙盒 Application Support/JHXSlots/slotN.json，删 App 即清空。\n· 同一账号不能两台设备同时在线，会互踢。\n· App 被杀后重新打开会恢复各号位登录态，但脚本状态（是否在跑单）需要重新点开。")
-                        .font(.footnote)
-                        .foregroundColor(.secondary)
-                } header: {
-                    Text("说明")
-                }
-            }
-            .navigationTitle("设置")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    .padding(.horizontal, 16)
+                    .padding(.top, 4)
+                    .padding(.bottom, 24)
                 }
             }
         }
@@ -103,5 +37,300 @@ struct SettingsView: View {
         .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
             model.refreshKeepAliveStatus()
         }
+    }
+
+    // MARK: - 栏头
+
+    private var sheetHeader: some View {
+        HStack {
+            Text("设置")
+                .font(.system(size: 22, weight: .heavy, design: .serif))
+                .kerning(4)
+                .foregroundColor(JHTheme.goldLight)
+            Spacer()
+            Button {
+                dismiss()
+            } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundColor(JHTheme.gold)
+                    .frame(width: 30, height: 30)
+                    .background(Circle().fill(Color.white.opacity(0.07)))
+            }
+            .buttonStyle(.plain)
+        }
+        .padding(.horizontal, 20)
+        .padding(.top, 22)
+        .padding(.bottom, 12)
+    }
+
+    // MARK: - 多开
+
+    private var slotCard: some View {
+        SettingsCard("多开") {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("号位数量")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(JHTheme.inkText)
+                    Text("一号位用系统持久仓，其余各号位独立数据仓 + 快照落盘")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(JHTheme.textDim)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 8)
+                HStack(spacing: 10) {
+                    stepperButton("minus") {
+                        if model.slotCount > 1 { model.slotCount -= 1 }
+                    }
+                    Text("\(model.slotCount)")
+                        .font(.system(size: 17, weight: .bold))
+                        .foregroundColor(JHTheme.goldLight)
+                        .frame(minWidth: 22)
+                    stepperButton("plus") {
+                        if model.slotCount < AppModel.maxSlots { model.slotCount += 1 }
+                    }
+                }
+            }
+            .padding(.vertical, 12)
+        }
+    }
+
+    private func stepperButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundColor(JHTheme.goldLight)
+                .frame(width: 30, height: 30)
+                .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(JHTheme.gold.opacity(0.12)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(JHTheme.gold.opacity(0.32), lineWidth: 1)
+                )
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: - 挂机
+
+    private var keepAliveCard: some View {
+        SettingsCard("挂机") {
+            toggleRow("保持亮屏", isOn: $model.keepScreenOn)
+            RowDivider()
+            toggleRow("后台保活", isOn: $model.backgroundKeepAlive)
+            RowDivider()
+            HStack(spacing: 10) {
+                Text("保活状态")
+                    .font(.system(size: 14, weight: .medium))
+                    .foregroundColor(JHTheme.inkText)
+                Spacer(minLength: 8)
+                statusBadge
+            }
+            .padding(.vertical, 12)
+            if model.keepAliveNeedsLocationPermission && model.backgroundKeepAlive {
+                RowDivider()
+                HStack(spacing: 10) {
+                    Text("定位权限未给「始终允许」")
+                        .font(.system(size: 13))
+                        .foregroundColor(JHTheme.red)
+                    Spacer(minLength: 8)
+                    Button("去设置授权") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            UIApplication.shared.open(url)
+                        }
+                    }
+                    .font(.system(size: 12.5, weight: .semibold))
+                    .foregroundColor(JHTheme.goldLight)
+                    .padding(.horizontal, 12)
+                    .frame(height: 30)
+                    .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(JHTheme.gold.opacity(0.12)))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(JHTheme.gold.opacity(0.35), lineWidth: 1)
+                    )
+                    .buttonStyle(.plain)
+                }
+                .padding(.vertical, 12)
+            }
+        }
+    }
+
+    private func toggleRow(_ title: String, isOn: Binding<Bool>) -> some View {
+        HStack {
+            Text(title)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundColor(JHTheme.inkText)
+            Spacer()
+            GoldSwitch(isOn: isOn)
+        }
+        .padding(.vertical, 12)
+    }
+
+    private var statusGreen: Bool {
+        model.backgroundKeepAlive && KeepAliveLocation.shared.isRunning
+    }
+
+    private var statusBadge: some View {
+        let tint = statusGreen ? JHTheme.green : JHTheme.red
+        return HStack(spacing: 6) {
+            Circle().fill(tint).frame(width: 6, height: 6)
+            Text(model.keepAliveStatus)
+                .font(.system(size: 11, weight: .medium))
+                .foregroundColor(statusGreen ? Color(red: 0.56, green: 0.85, blue: 0.66) : JHTheme.red)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(tint.opacity(0.10)))
+        .overlay(
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(tint.opacity(0.28), lineWidth: 1)
+        )
+    }
+
+    // MARK: - 连接
+
+    private var connectionCard: some View {
+        SettingsCard("连接") {
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("游戏地址")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(JHTheme.inkText)
+                    Text("锁死不可改")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(JHTheme.textDim)
+                }
+                Spacer(minLength: 8)
+                Text("175.178.190.184")
+                    .font(.system(size: 12, design: .monospaced))
+                    .foregroundColor(JHTheme.gold.opacity(0.85))
+            }
+            .padding(.vertical, 12)
+            RowDivider()
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("刷新当前号位")
+                        .font(.system(size: 14, weight: .medium))
+                        .foregroundColor(JHTheme.inkText)
+                    Text("带 _app_refresh 参数，绕过缓存")
+                        .font(.system(size: 10.5))
+                        .foregroundColor(JHTheme.textDim)
+                }
+                Spacer(minLength: 8)
+                Button("刷新") {
+                    model.reloadActive()
+                }
+                .font(.system(size: 12.5, weight: .semibold))
+                .foregroundColor(JHTheme.goldLight)
+                .padding(.horizontal, 14)
+                .frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(JHTheme.gold.opacity(0.12)))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .strokeBorder(JHTheme.gold.opacity(0.35), lineWidth: 1)
+                )
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 12)
+        }
+    }
+
+    // MARK: - 完成
+
+    private var doneButton: some View {
+        Button {
+            dismiss()
+        } label: {
+            Text("完成")
+                .font(.system(size: 14, weight: .bold))
+                .foregroundColor(Color(red: 0.14, green: 0.10, blue: 0.05))
+                .frame(maxWidth: .infinity)
+                .frame(height: 44)
+                .background(
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(JHTheme.goldGradient)
+                )
+                .shadow(color: JHTheme.gold.opacity(0.25), radius: 10, y: 4)
+        }
+        .buttonStyle(.plain)
+        .padding(.top, 6)
+    }
+}
+
+// MARK: - 通用组件
+
+/// 带小标题的玻璃卡片
+struct SettingsCard<Content: View>: View {
+    let title: String
+    let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Rectangle()
+                    .fill(JHTheme.gold.opacity(0.6))
+                    .frame(width: 14, height: 1)
+                Text(title)
+                    .font(.system(size: 12, weight: .semibold, design: .serif))
+                    .kerning(4)
+                    .foregroundColor(JHTheme.gold)
+            }
+            .padding(.horizontal, 4)
+
+            VStack(spacing: 0) { content }
+                .padding(.horizontal, 14)
+                .background(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(JHTheme.cardFill)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .strokeBorder(JHTheme.cardStroke, lineWidth: 1)
+                )
+        }
+    }
+}
+
+struct RowDivider: View {
+    var body: some View {
+        Rectangle()
+            .fill(JHTheme.rowDivider)
+            .frame(height: 1)
+    }
+}
+
+/// 金色开关
+struct GoldSwitch: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Button {
+            isOn.toggle()
+        } label: {
+            ZStack(alignment: isOn ? .trailing : .leading) {
+                Group {
+                    if isOn {
+                        Capsule().fill(JHTheme.goldGradient)
+                    } else {
+                        Capsule().fill(Color.white.opacity(0.10))
+                    }
+                }
+                .frame(width: 46, height: 28)
+
+                Circle()
+                    .fill(isOn ? Color(red: 0.10, green: 0.08, blue: 0.05) : JHTheme.textDim)
+                    .frame(width: 24, height: 24)
+                    .padding(2)
+            }
+            .animation(.easeInOut(duration: 0.15), value: isOn)
+        }
+        .buttonStyle(.plain)
     }
 }
