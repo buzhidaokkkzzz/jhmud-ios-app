@@ -54,6 +54,23 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
+      - name: Publish IPA to ipa-download branch (direct download)
+        if: success() && startsWith(github.ref, 'refs/heads/main')
+        run: |
+          set -euo pipefail
+          IPA=$(ls iOS/build/*.ipa | head -1)
+          NAME=$(basename "$IPA")
+          mkdir -p /tmp/ipa-publish && cp "$IPA" /tmp/ipa-publish/
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan ipa-download-tmp
+          git rm -rf --cached . >/dev/null 2>&1 || true
+          find . -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
+          cp /tmp/ipa-publish/*.ipa .
+          git add -A
+          git commit -q -m "ipa: ${NAME}"
+          git push -f origin HEAD:refs/heads/ipa-download
+
       - name: Report build failure log as Issue
         if: failure()
         env:
