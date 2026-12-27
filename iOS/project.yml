@@ -19,6 +19,8 @@ targets:
       properties:
         CFBundleDisplayName: 江湖行多开版
         CFBundleDevelopmentRegion: zh-Hans
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         LSRequiresIPhoneOS: true
         UILaunchScreen: {}
         UIApplicationSceneManifest:
@@ -34,13 +36,16 @@ targets:
           NSAllowsArbitraryLoads: true
           NSAllowsArbitraryLoadsInWebContent: true
         ITSAppUsesNonExemptEncryption: false
-        # 巨魔/自签挂机保活：静音音频后台播放，避免退后台/锁屏被挂起（App Store 审不过，只给免审渠道用）
+        # 后台保活（对齐安卓版前台服务常驻）：常驻定位为主 + 静音音频兜底（仅巨魔/自签，App Store 不允许）
         UIBackgroundModes:
+          - location
           - audio
+        NSLocationWhenInUseUsageDescription: 挂机保活需要定位权限保持 App 在后台运行；位置不读取、不保存、不上传。
+        NSLocationAlwaysAndWhenInUseUsageDescription: 挂机保活需要「始终允许」定位，让 App 在锁屏/切后台时持续运行；位置不读取、不保存、不上传。
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.jianghuxing.personal.ios
-        MARKETING_VERSION: "0.1.0"
+        MARKETING_VERSION: "0.1.1"
         CURRENT_PROJECT_VERSION: "1"
         TARGETED_DEVICE_FAMILY: "1,2"
         CODE_SIGN_STYLE: Automatic

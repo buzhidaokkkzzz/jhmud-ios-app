@@ -45,13 +45,17 @@ final class AppModel: ObservableObject {
         }
     }
 
-    /// 后台保活（静音音频）：原生层实现，不碰游戏页/脚本
+    /// 后台保活（对应安卓版前台服务常驻）：常驻定位为主 + 静音音频兜底，不碰游戏页/脚本
     @Published var backgroundKeepAlive: Bool {
         didSet {
             defaults.set(backgroundKeepAlive, forKey: Keys.keepAlive)
             applyKeepAlive()
         }
     }
+
+    /// 设置页展示用：当前保活状态 / 是否缺定位权限
+    @Published var keepAliveStatus: String = "未开启"
+    @Published var keepAliveNeedsLocationPermission: Bool = false
 
     /// 各号位当前机器码（从页面脚本 MUD.zongshi.machineCode() 读出）
     @Published var machineCodes: [Int: String] = [:]
@@ -87,9 +91,20 @@ final class AppModel: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = keepScreenOn
     }
 
-    /// 开关变化 / 回到前台时调用。保活完全在原生层做（静音音频），不向游戏页/脚本注入任何东西。
+    /// 开关变化 / 回到前台时调用。保活全在原生层：常驻定位（等同安卓前台服务常驻，状态栏定位箭头可见）
+    /// 为主，静音音频兜底；不向游戏页/脚本注入任何东西。
     func applyKeepAlive() {
+        KeepAliveLocation.shared.setEnabled(backgroundKeepAlive)
         KeepAliveAudio.shared.setEnabled(backgroundKeepAlive)
+        refreshKeepAliveStatus()
+    }
+
+    /// 设置页每秒刷新一次（定位授权弹框是异步的）
+    func refreshKeepAliveStatus() {
+        let text = KeepAliveLocation.shared.statusText
+        if keepAliveStatus != text { keepAliveStatus = text }
+        let needed = backgroundKeepAlive && KeepAliveLocation.shared.needsPermission
+        if keepAliveNeedsLocationPermission != needed { keepAliveNeedsLocationPermission = needed }
     }
 
     /// 切后台/定时器每 20 秒调用：把二号位起的号位 cookie + localStorage 存盘
@@ -111,10 +126,10 @@ final class AppModel: ObservableObject {
         switch phase {
         case .active:
             applyIdleTimer()
-            // 回前台重新拉起音频（可能被电话/其他 App 打断过）
+            // 回前台重新拉起定位/音频（可能被电话、系统回收打断过）
             applyKeepAlive()
         case .inactive, .background:
-            // 注意：退后台时不能停 keep-alive 音频，否则立刻被系统挂起；只有用户关开关才停
+            // 注意：退后台时不能停 keep-alive（定位/音频），否则立刻被系统挂起；只有用户关开关才停
             UIApplication.shared.isIdleTimerDisabled = false
             saveAllSnapshots()
         @unknown default:

@@ -21,11 +21,26 @@ struct SettingsView: View {
 
                 Section {
                     Toggle("保持亮屏", isOn: $model.keepScreenOn)
-                    Toggle("后台保活（静音音频）", isOn: $model.backgroundKeepAlive)
+                    Toggle("后台保活（定位常驻 + 音频兜底）", isOn: $model.backgroundKeepAlive)
+                    HStack {
+                        Text("保活状态")
+                        Spacer()
+                        Text(model.keepAliveStatus)
+                            .font(.footnote)
+                            .foregroundColor(.secondary)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    if model.keepAliveNeedsLocationPermission {
+                        Button("打开定位权限设置（选「始终允许」）") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) {
+                                UIApplication.shared.open(url)
+                            }
+                        }
+                    }
                 } header: {
                     Text("挂机")
                 } footer: {
-                    Text("后台保活完全在原生层做：UIBackgroundModes=audio + AVAudioSession.playback，循环播放 1 秒全 0 WAV，系统把 App 当作正在播放音频，退后台/锁屏后不挂起，进程、WKWebView、网络连接都继续跑。来电或其它 App 音频打断结束后自动接回，5 秒看门狗发现播放器掉了自动重启。不修改游戏页面/脚本。App Store 审核不允许这种用法，只适合巨魔/自签。")
+                    Text("后台保活对齐安卓版「前台服务常驻」的做法：\n· 主：常驻定位（UIBackgroundModes=location，持续定位 + 状态栏常驻定位箭头，等同安卓常驻通知；关闭自动暂停）。首次开启按提示给定位权限，选「始终允许」。定位只用来让系统保持 App 在后台运行，不读取、不保存、不上传。\n· 兜底：静音音频（UIBackgroundModes=audio，循环 1 秒全 0 WAV，来电/其他音频打断结束后自动接回，5 秒看门狗）。\n定位没授权时音频仍生效。App Store 不允许这种用法，只适合巨魔/自签。")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -83,6 +98,10 @@ struct SettingsView: View {
                     Button("完成") { dismiss() }
                 }
             }
+        }
+        .onAppear { model.refreshKeepAliveStatus() }
+        .onReceive(Timer.publish(every: 1, on: .main, in: .common).autoconnect()) { _ in
+            model.refreshKeepAliveStatus()
         }
     }
 }

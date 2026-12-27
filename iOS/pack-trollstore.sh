@@ -41,7 +41,8 @@ rm -rf build/ipa
 mkdir -p build/ipa/Payload
 cp -R "$APP" build/ipa/Payload/
 
-IPA="build/JiangHuXing-v0.1.0-trollstore${TAG}.ipa"
+VER=$(grep -m1 -E '^[[:space:]]*MARKETING_VERSION:' project.yml | sed -E 's/.*"([^"]+)".*/\1/')
+IPA="build/JiangHuXing-v${VER}-trollstore${TAG}.ipa"
 rm -f "$IPA"
 (cd build/ipa && zip -qry "../$(basename "$IPA")" Payload)
 

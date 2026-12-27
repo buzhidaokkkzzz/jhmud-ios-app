@@ -8,13 +8,13 @@
 | 路线 | 目标设备 | 改什么 | 难度 | 状态 |
 |---|---|---|---|---|
 | A. macOS 桌面版 | Mac（M 系列 / Intel） | 只加一个 mac 入口 + electron-builder 打包 | 低（半天） | `macOS/` 已给脚本，未在 Mac 上实跑 |
-| B. iPhone / iPad 版（巨魔 TrollStore 安装） | iOS 14.0 beta2–16.6.1 / 16.7 RC / 17.0 | 重写原生外壳（Java → Swift），`bot.js` 原样复用；免账号未签名 IPA + 静音保活 | 中（1~2 天，需 Mac 或 GitHub Actions） | `iOS/` 已给完整 XcodeGen 工程；`pack-trollstore.sh` 出 IPA；**未编译验证**（本机 Windows 无 Xcode） |
+| B. iPhone / iPad 版（巨魔 TrollStore 安装） | iOS 14.0 beta2–16.6.1 / 16.7 RC / 17.0 | 重写原生外壳（Java → Swift），`bot.js` 原样复用；免账号未签名 IPA + 常驻定位保活（音频兜底） | 中（1~2 天，需 Mac 或 GitHub Actions） | `iOS/` 完整 XcodeGen 工程；v0.1.0 已由 Actions 编译出包（Xcode 16.4），v0.1.1 定位保活已提 CI |
 
 ---
 
 ## 一、iOS 版：做了什么
 
-安卓 App 共 4,734 行 Java，拆开看只有三件事：**WebView 装游戏页**、**注入 bot.js**、**原生保活/恢复**。前两件在 iOS 上是一比一映射的，第三件改用原生静音音频保活（后台保活可实现，见下）。
+安卓 App 共 4,734 行 Java，拆开看只有三件事：**WebView 装游戏页**、**注入 bot.js**、**原生保活/恢复**。前两件在 iOS 上是一比一映射的，第三件 v0.1.1 起按安卓「前台服务常驻」思路用常驻定位（主）+ 静音音频（兜底）实现（见下）。
 
 | 安卓（JiangHuXingPersonalApp） | iOS（`iOS/Sources/`） | 说明 |
 |---|---|---|
@@ -49,7 +49,8 @@
 │   │   ├── SettingsView.swift
 │   │   ├── SlotController.swift
 │   │   ├── SlotPersistence.swift
-│   │   ├── KeepAliveAudio.swift   原生静音音频后台保活（不碰游戏页/脚本）
+│   │   ├── KeepAliveLocation.swift 常驻定位后台保活（主，对齐安卓前台服务常驻）
+│   │   ├── KeepAliveAudio.swift   静音音频后台保活（兜底，不碰游戏页/脚本）
 │   │   └── BotInjector.swift
 │   ├── Resources/
 │   │   ├── bot.js            ← 悬赏v1.7.1_宗师v8.1.2（418 KB）
@@ -74,9 +75,9 @@ git remote add origin https://github.com/<你的账号>/<仓库名>.git
 git push -u origin main
 ```
 
-1. **push 即自动构建**：`push` 到 `main` 触发 `build-trollstore-ipa`（`macos-15` runner：装 xcodegen → `iOS/pack-trollstore.sh` → 上传 Artifact，保留 30 天）。跑完进 Actions → 该次运行 → 底部 **Artifacts** → `jianghuxing-trollstore-ipa` → 解压得到 `JiangHuXing-v0.1.0-trollstore.ipa`。
-2. **共存包**：Actions → `build-trollstore-ipa` → **Run workflow** → `slot` 填 `02`（或 03…10）→ 产物 `JiangHuXing-v0.1.0-trollstore-slot02.ipa`（bundle id `…ios02`，可与主包同装）。
-3. **要直链安装（可选）**：`git tag ipa-v0.1.0 && git push origin ipa-v0.1.0` → workflow 自动建 GitHub Release 并把 IPA 挂上去；Release 页对 IPA 右键复制链接，Safari 打开 `apple-magnifier://install?url=<该直链>` 直接调起巨魔安装。
+1. **push 即自动构建**：`push` 到 `main` 触发 `build-trollstore-ipa`（`macos-15` runner：装 xcodegen → `iOS/pack-trollstore.sh` → 上传 Artifact，保留 30 天，并把 IPA 同步到 `ipa-download` 分支作固定直链）。跑完进 Actions → 该次运行 → 底部 **Artifacts** → `jianghuxing-trollstore-ipa` → 解压得到 `JiangHuXing-v<版本>-trollstore.ipa`。
+2. **共存包**：Actions → `build-trollstore-ipa` → **Run workflow** → `slot` 填 `02`（或 03…10）→ 产物 `JiangHuXing-v<版本>-trollstore-slot02.ipa`（bundle id `…ios02`，可与主包同装）。
+3. **要直链安装（可选）**：`git tag ipa-v0.1.1 && git push origin ipa-v0.1.1` → workflow 自动建 GitHub Release 并把 IPA 挂上去；Release 页对 IPA 右键复制链接，Safari 打开 `apple-magnifier://install?url=<该直链>` 直接调起巨魔安装。固定直链（每次 main 构建覆盖）：`https://github.com/buzhidaokkkzzz/jhmud-ios-app/raw/ipa-download/JiangHuXing-v0.1.1-trollstore.ipa`
    - 直链要 **public** 仓库（private 的 Release 资源需登录才能下载）；private 就下 Artifact 再传手机。
 4. 云端产物是**未签名 IPA**，只适合巨魔/自签，不适合 App Store；全程不需要任何签名密钥/Secret。
 
@@ -87,7 +88,7 @@ workflow 触发：`push main`（主包）/ `workflow_dispatch`（可填 slot）/
 ```bash
 brew install xcodegen          # 只需一次
 cd iOS
-./pack-trollstore.sh           # → build/JiangHuXing-v0.1.0-trollstore.ipa
+./pack-trollstore.sh           # → build/JiangHuXing-v0.1.1-trollstore.ipa
 SLOT=02 ./pack-trollstore.sh   # → 第 02 份，bundle id …ios02 / 名称「江湖行多开版 02」，可与主包同装
 ```
 
@@ -99,12 +100,11 @@ SLOT=02 ./pack-trollstore.sh   # → 第 02 份，bundle id …ios02 / 名称「
 **巨魔带来的变化**
 - 装完**永久有效**，不用 7 天重签、不限 3 个 App，不用开发者账号。
 - **卸载只能在 TrollStore 的 Apps 列表里删**（系统设置里删不掉）。
-- 巨魔不解除后台限制，但**后台保活是可以实现的，已用原生静音音频做好**（默认开，设置里可关；**不改游戏页面、不改脚本**）：
-  - `KeepAliveAudio.swift`：`UIBackgroundModes=audio` + `AVAudioSession(.playback)` + `AVAudioPlayer` 循环播 1 秒全 0 WAV（8kHz/16bit/mono，约 16 KB），系统把 App 当「正在播放音频」，退后台 / 锁屏不挂起，进程、WKWebView、网络连接都保留；
-  - 5 秒看门狗（原生 Timer，主 runloop common mode）：`player.isPlaying != true` 就自动重启；
-  - 来电 / 其它 App 音频打断（`AVAudioSession.interruptionNotification`）结束后自动接回，音频路由变化 / media services 重置同样自动恢复；
+- 巨魔不解除后台限制，但**后台保活是可以实现的**；v0.1.1 起对齐安卓版「前台服务常驻」的做法（默认开，设置里可关；**不改游戏页面、不改脚本**）：
+  - `KeepAliveLocation.swift`（主）：`UIBackgroundModes=location` + `CLLocationManager` 持续定位（`allowsBackgroundLocationUpdates`、`pausesLocationUpdatesAutomatically=false`、`showsBackgroundLocationIndicator=true`）。状态栏常驻定位箭头 = 安卓常驻通知的等价物，系统把 App 当正在提供后台定位，退后台 / 锁屏不挂起。需要定位权限 **始终允许**（设置页有状态与一键跳设置）；位置只用于保活，不读取、不保存、不上传；
+  - `KeepAliveAudio.swift`（兜底）：`UIBackgroundModes=audio` + `AVAudioSession(.playback)` + `AVAudioPlayer` 循环播 1 秒全 0 WAV；定位没授权时音频仍保活。来电/其它音频打断后自动接回，音频路由变化 / media services 重置自动恢复，5 秒看门狗自动重启；
   - 纯原生 API，无越狱/巨魔专属 entitlement 依赖，巨魔包和普通自签包都能用。
-  - 唯一改动：`Info.plist` 增加 `UIBackgroundModes = audio`、`AppModel.backgroundKeepAlive` 开关（默认开）。
+  - 改动：`Info.plist` 增加 `UIBackgroundModes = [location, audio]` 与两条定位用途说明、`AppModel.backgroundKeepAlive` 开关（默认开）、设置页保活状态行。
 - **多开共存**：`SLOT=01…10` 各出一份 IPA 装到同一台手机（bundle id 不同，互不覆盖），每份 App 内部还能再开多号位。相当于把安卓的 slot01–slot10 flavors 直接搬过来。
 
 ### 证书路线（不用巨魔、也能用同一份工程）
@@ -119,10 +119,10 @@ TEAM_ID=你的10位团队ID ./pack-ipa.sh   # 出签名 IPA（免费号 7 天）
 
 ### iOS 上的 4 个硬限制（改代码绕不过）
 
-1. **后台保活 = 原生静音音频（已实现，不走页面/脚本）。** iOS 没有安卓式前台服务，但有系统允许的后台音频通道：`UIBackgroundModes=audio` + `AVAudioSession.playback` 循环播放全 0 WAV，系统把 App 视为正在播放音频，退后台/锁屏不挂起，进程和 WKWebView 连接都在；打断恢复与看门狗已配（详见 `KeepAliveAudio.swift`）。不回退成"只能前台亮屏"。
+1. **后台保活对齐安卓「前台服务常驻」：定位常驻为主 + 静音音频兜底（已实现，不走页面/脚本）。** iOS 没有前台服务，等价做法是系统允许的后台定位通道：`UIBackgroundModes=location` + 持续定位，状态栏常驻定位箭头（相当于安卓的常驻通知），退后台/锁屏不挂起，进程和 WKWebView 连接都在；需授权「始终允许」。兜底为 `UIBackgroundModes=audio` 静音循环（打断恢复 + 看门狗）。详见 `KeepAliveLocation.swift` / `KeepAliveAudio.swift`。
 2. **机器码会变。** 脚本的机器码 = `sha256('jhx-mc-v1|UA|屏宽x屏高|语言')` 前 12 位（`bot.js` 7167 行附近）。iOS 的 UA 是 Safari 系、屏幕尺寸也不同（如 390×844），所以旧激活码全部不对。设置页已显示当前机器码（读 `MUD.zongshi.machineCode()`）并带复制，拿到后按 `activationForKey` 重新出码即可（`签名工具/激活码/gen_key.js` 同算法，不用改脚本）。想直接复用安卓激活码的话，只能伪造 UA + 改 `screen.width/height`，不划算也没必要。
 3. **多开是"单进程多 WebView"。** 不能像安卓那样一号位一进程一 Service。2~10 号位的 `nonPersistent` 数据仓不会自动落盘，所以 cookie 和 localStorage（含 `zs.license.v1` 激活记录、字号等）由 App 自己快照到 `Application Support/JHXSlots/slotN.json`；App 被杀时最多丢最近 20 秒的写入。10 个 WKWebView 内存很高，建议 3~5 个。
-4. **分发走巨魔，不走 App Store。** App Store 过不了（WebView 套壳 + 游戏自动化 + 静音保活）。巨魔（TrollStore）路线：免账号、免签名、装完永久、可装 10 份共存（见上）；但**只支持 iOS 14.0 beta2–16.6.1 / 16.7 RC / 17.0**，17.0.1+ 无解。系统超范围的退路：免费 Apple ID 自签（7 天重签、≤3 个 App，静音保活同样可用）或 99 美元/年账号。
+4. **分发走巨魔，不走 App Store。** App Store 过不了（WebView 套壳 + 游戏自动化 + 定位/静音保活）。巨魔（TrollStore）路线：免账号、免签名、装完永久、可装 10 份共存（见上）；但**只支持 iOS 14.0 beta2–16.6.1 / 16.7 RC / 17.0**，17.0.1+ 无解。系统超范围的退路：免费 Apple ID 自签（7 天重签、≤3 个 App，保活同样可用）或 99 美元/年账号。
 
 ---
 
@@ -157,9 +157,9 @@ TEAM_ID=你的10位团队ID ./pack-ipa.sh   # 出签名 IPA（免费号 7 天）
 |---|---|
 | zip 解包、源码/脚本核对（md5、版本、URL、注入点、JS 桥） | 已做（本机 Windows） |
 | `mac-entry.js` Node 语法检查、字体 url 正则替换验证 | 已做（`node --check`；`mud.local` 1 处 → 0 处） |
-| Swift 工程编译 / 真机运行 | **NOT RUN** — 本机无 Xcode/macOS，需要到 Mac 上跑 `build-sim.sh` 或 `pack-trollstore.sh` 把编译错误贴回来 |
-| `pack-trollstore.sh` 出 IPA / 巨魔安装 | **NOT RUN** — 同上；另需确认设备 iOS 版本在 TrollStore 支持范围 |
-| 原生静音音频后台保活（锁屏/切后台） | 已实现：`KeepAliveAudio.swift`（播放器 + 打断恢复 + 路由变化 + 5 秒看门狗）+ `UIBackgroundModes=audio`；**真机实测 NOT RUN**（本机无 Xcode/iPhone） |
+| Swift 工程编译（GitHub Actions `macos-15` / Xcode 16.4 / iOS 18.5 SDK） | **已通过**：run 52081447060（v0.1.0）、52085459519 成功出 IPA；v0.1.1（定位保活）见最新 main run |
+| `pack-trollstore.sh` 出 IPA / 巨魔安装 | 出包 **已验证**（Release ipa-v0.1.0，2,279,601 B，包内结构已核对）；真机 TrollStore 安装 **NOT RUN** |
+| 后台保活（v0.1.1 常驻定位为主 + 音频兜底） | 已实现：`KeepAliveLocation.swift`（requestAlways→持续定位、状态栏箭头、不自动暂停）+ `KeepAliveAudio.swift`；**真机锁屏/后台实测 NOT RUN** |
 | GitHub 仓库 / workflow | 本地 `git init` + 2 个提交（仓库根 = `江湖行_苹果版方案/`，4 个 .sh 记 100755，LF）；`build-ipa.yml` / `project.yml` 通过 YAML 解析；**Actions 实际运行 NOT RUN**（未推送） |
 | `build-mac.sh` 出 dmg | **NOT RUN** — 同上，需在 Mac 上执行 |
 | 激活码新机器码出码 | 未做 — 需在 iPhone 上首次打开后从设置页抄机器码 |
