@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// 主界面：夜航青蓝风格 —— 顶部品牌栏 + 号位胶囊坞 + 游戏卡片。
+/// 主界面：紧凑单行顶栏（品牌 + 号位坞 + 刷新/设置）+ 圆角游戏卡片。
 struct RootView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.scenePhase) private var scenePhase
@@ -12,11 +12,8 @@ struct RootView: View {
     var body: some View {
         ZStack {
             JHTheme.background.ignoresSafeArea()
-            ambientGlow
             VStack(spacing: 0) {
-                header
-                slotDock
-                    .padding(.top, 10)
+                topBar
                 webCard
             }
         }
@@ -39,75 +36,42 @@ struct RootView: View {
         }
     }
 
-    // MARK: - 背景光晕
+    // MARK: - 单行顶栏
 
-    private var ambientGlow: some View {
-        GeometryReader { geo in
-            ZStack {
-                Circle()
-                    .fill(JHTheme.accent.opacity(0.22))
-                    .frame(width: 260, height: 260)
-                    .blur(radius: 90)
-                    .offset(x: -geo.size.width * 0.28, y: -geo.size.height * 0.30)
-                Circle()
-                    .fill(JHTheme.cyan.opacity(0.16))
-                    .frame(width: 300, height: 300)
-                    .blur(radius: 110)
-                    .offset(x: geo.size.width * 0.38, y: -geo.size.height * 0.22)
-            }
-        }
-        .ignoresSafeArea()
-        .allowsHitTesting(false)
-    }
+    private var topBar: some View {
+        HStack(spacing: 8) {
+            brandMark
 
-    // MARK: - 顶部品牌栏
-
-    private var header: some View {
-        HStack(spacing: 11) {
-            Image("BrandLogo")
-                .resizable()
-                .interpolation(.high)
-                .scaledToFill()
-                .frame(width: 42, height: 42)
-                .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 12, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.16), lineWidth: 1)
-                )
-                .shadow(color: Color.black.opacity(0.45), radius: 8, y: 4)
-
-            VStack(alignment: .leading, spacing: 5) {
-                Text("江湖行")
-                    .font(.system(size: 21, weight: .heavy, design: .rounded))
-                    .kerning(2.5)
-                    .foregroundColor(JHTheme.ink)
-                statusChip
-            }
-
-            Spacer(minLength: 4)
+            slotDock
 
             glassCircle("arrow.clockwise", action: { model.reloadActive() })
             glassCircle("slider.horizontal.3", action: { showSettings = true })
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 6)
+        .padding(.horizontal, 10)
+        .padding(.top, 2)
+        .padding(.bottom, 2)
     }
 
-    private var statusChip: some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(statusColor)
-                .frame(width: 6, height: 6)
-                .shadow(color: statusColor.opacity(0.9), radius: 3)
-            Text("\(model.activeSlot) 号位 · \(keepAliveText)")
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundColor(JHTheme.dim)
-                .lineLimit(1)
-        }
-        .padding(.horizontal, 8)
-        .padding(.vertical, 3)
-        .background(Capsule().fill(Color.white.opacity(0.06)))
-        .overlay(Capsule().strokeBorder(JHTheme.accent.opacity(0.22), lineWidth: 0.8))
+    private var brandMark: some View {
+        Image("BrandLogo")
+            .resizable()
+            .interpolation(.high)
+            .scaledToFill()
+            .frame(width: 30, height: 30)
+            .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 0.8)
+            )
+            .overlay(alignment: .bottomTrailing) {
+                Circle()
+                    .fill(statusColor)
+                    .frame(width: 8, height: 8)
+                    .overlay(Circle().strokeBorder(JHTheme.night, lineWidth: 1.5))
+                    .offset(x: 2, y: 2)
+            }
+            .shadow(color: Color.black.opacity(0.4), radius: 5, y: 2)
+            .accessibilityLabel("江湖行 · \(keepAliveText)")
     }
 
     private var statusColor: Color {
@@ -123,47 +87,41 @@ struct RootView: View {
     private func glassCircle(_ symbol: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
+                .font(.system(size: 12.5, weight: .semibold))
                 .foregroundColor(JHTheme.ink.opacity(0.92))
-                .frame(width: 36, height: 36)
+                .frame(width: 30, height: 30)
                 .background(Circle().fill(Color.white.opacity(0.07)))
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 1))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.12), lineWidth: 0.8))
         }
         .buttonStyle(.plain)
     }
 
-    // MARK: - 号位坞
+    // MARK: - 号位坞（与顶栏同一行，可横向滑动）
 
     private var slotDock: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 4) {
+            HStack(spacing: 2) {
                 ForEach(1...max(1, model.slotCount), id: \.self) { slot in
                     slotChip(slot)
                 }
             }
-            .padding(4)
+            .padding(3)
         }
-        .background(
-            Capsule()
-                .fill(Color.white.opacity(0.045))
-        )
-        .overlay(
-            Capsule()
-                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-        )
-        .padding(.horizontal, 16)
-        .frame(maxWidth: 430)
+        .frame(maxWidth: .infinity)
+        .frame(height: 32)
+        .background(Capsule().fill(Color.white.opacity(0.045)))
+        .overlay(Capsule().strokeBorder(Color.white.opacity(0.08), lineWidth: 0.8))
     }
 
     private func slotChip(_ slot: Int) -> some View {
         let active = model.activeSlot == slot
         return Button {
-            withAnimation(.easeOut(duration: 0.16)) { model.activeSlot = slot }
+            withAnimation(.easeOut(duration: 0.15)) { model.activeSlot = slot }
         } label: {
             Text(Self.slotChars[(slot - 1) % Self.slotChars.count])
-                .font(.system(size: 14, weight: .bold, design: .rounded))
+                .font(.system(size: 13, weight: .bold, design: .rounded))
                 .foregroundColor(active ? JHTheme.night : JHTheme.dim)
-                .frame(width: 40, height: 32)
+                .frame(width: 32, height: 26)
                 .background(
                     Group {
                         if active {
@@ -173,7 +131,7 @@ struct RootView: View {
                         }
                     }
                 )
-                .shadow(color: active ? JHTheme.accent.opacity(0.35) : .clear, radius: 7, y: 2)
+                .shadow(color: active ? JHTheme.accent.opacity(0.32) : .clear, radius: 5, y: 1)
         }
         .buttonStyle(.plain)
     }
@@ -190,15 +148,15 @@ struct RootView: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: 20, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 22, style: .continuous)
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
         )
-        .shadow(color: Color.black.opacity(0.55), radius: 20, y: 10)
-        .padding(.horizontal, 12)
-        .padding(.top, 12)
-        .padding(.bottom, 10)
+        .shadow(color: Color.black.opacity(0.55), radius: 18, y: 8)
+        .padding(.horizontal, 10)
+        .padding(.top, 6)
+        .padding(.bottom, 8)
     }
 }
 
